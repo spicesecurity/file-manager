@@ -1,0 +1,137 @@
+import com.github.jengelman.gradle.plugins.shadow.transformers.Log4j2PluginsCacheFileTransformer
+
+plugins {
+    id 'java'
+    id 'application'
+    id 'com.gradleup.shadow' version '9.6.1'
+}
+
+group = 'ru.ibts'
+version = '1.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    javafxVersion = '21.0.13'
+    log4jVersion = '2.24.3'
+    commonsIoVersion = '2.18.0'
+    junitVersion = '5.11.4'
+    javafxPlatform = detectJavaFxPlatform()
+}
+
+def detectJavaFxPlatform() {
+    String osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    String arch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+    if (osName.contains('win')) {
+        return 'win'
+    }
+    if (osName.contains('mac')) {
+        return arch.contains('aarch64') ? 'mac-aarch64' : 'mac'
+    }
+    return arch.contains('aarch64') ? 'linux-aarch64' : 'linux'
+}
+
+dependencies {
+    // Логирование в консоль и файл (критерий 4.1)
+    implementation "org.apache.logging.log4j:log4j-api:${log4jVersion}"
+    implementation "org.apache.logging.log4j:log4j-core:${log4jVersion}"
+
+    // Утилиты работы с файловой системой (Apache Commons IO)
+    implementation "commons-io:commons-io:${commonsIoVersion}"
+
+    // Графический интерфейс JavaFX для текущей и целевых платформ (критерий 4.4)
+    implementation "org.openjfx:javafx-base:${javafxVersion}:${javafxPlatform}"
+    implementation "org.openjfx:javafx-graphics:${javafxVersion}:${javafxPlatform}"
+    implementation "org.openjfx:javafx-controls:${javafxVersion}:${javafxPlatform}"
+
+    // Дополнительные нативные библиотеки JavaFX в fat JAR для кроссплатформенного запуска
+    ['win', 'linux', 'mac', 'mac-aarch64'].each { classifier ->
+        if (classifier != javafxPlatform) {
+            runtimeOnly "org.openjfx:javafx-base:${javafxVersion}:${classifier}"
+            runtimeOnly "org.openjfx:javafx-graphics:${javafxVersion}:${classifier}"
+            runtimeOnly "org.openjfx:javafx-controls:${javafxVersion}:${classifier}"
+        }
+    }
+
+    // Модульное тестирование (критерий 4.3)
+    testImplementation "org.junit.jupiter:junit-jupiter:${junitVersion}"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'ru.ibts.filemanager.FileManagerLauncher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+    }
+}
+
+tasks.named('jar') {
+    manifest {
+        attributes(
+                'Main-Class': 'ru.ibts.filemanager.FileManagerLauncher',
+                'Implementation-Title': 'File Manager',
+                'Implementation-Version': project.version,
+                'Multi-Release': 'true'
+        )
+    }
+}
+
+tasks.named('shadowJar') {
+    archiveBaseName.set('file-manager')
+    archiveClassifier.set('')
+    archiveVersion.set(project.version.toString())
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching(['META-INF/services/**', 'META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat']) {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    transform(Log4j2PluginsCacheFileTransformer)
+    exclude 'META-INF/*.SF'
+    exclude 'META-INF/*.DSA'
+    exclude 'META-INF/*.RSA'
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/*/module-info.class'
+    manifest {
+        attributes(
+                'Main-Class': 'ru.ibts.filemanager.FileManagerLauncher',
+                'Implementation-Title': 'File Manager',
+                'Implementation-Version': project.version,
+                'Multi-Release': 'true'
+        )
+    }
+}
+
+tasks.named('javadoc') {
+    destinationDir = file("${projectDir}/docs/javadoc")
+    options.encoding = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.memberLevel = JavadocMemberLevel.PRIVATE
+    options.author = true
+    options.version = true
+    options.windowTitle = 'Файловый менеджер — документация API (JavaDoc)'
+    options.docTitle = 'Файловый менеджер (ИБТС-2511) — документация JavaDoc'
+    options.addStringOption('Xdoclint:all', '-quiet')
+    failOnError = true
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('shadowJar')
+}
