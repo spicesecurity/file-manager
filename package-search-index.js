@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html","k":"18"},{"l":"ru.ibts.filemanager"},{"l":"ru.ibts.filemanager.model"},{"l":"ru.ibts.filemanager.service"},{"l":"ru.ibts.filemanager.ui"},{"l":"ru.ibts.filemanager.util"}];updateSearchResults();
